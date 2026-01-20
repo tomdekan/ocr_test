@@ -216,15 +216,35 @@ def run_google_vision_rest(img: Image.Image, api_key: str) -> dict:
         
         # Get word-level boxes
         boxes = []
+        img_width, img_height = img.size
+        
         for page in full_text_annotation.get('pages', []):
+            page_width = page.get('width', img_width)
+            page_height = page.get('height', img_height)
+            
             for block in page.get('blocks', []):
                 for paragraph in block.get('paragraphs', []):
                     for word in paragraph.get('words', []):
                         word_text = ''.join([s.get('text', '') for s in word.get('symbols', [])])
-                        vertices = word.get('boundingBox', {}).get('normalizedVertices', [])
+                        bounding_box = word.get('boundingBox', {})
+                        
+                        # Try normalizedVertices first, fall back to vertices
+                        vertices = bounding_box.get('normalizedVertices', [])
+                        is_normalized = True
+                        
+                        if not vertices:
+                            vertices = bounding_box.get('vertices', [])
+                            is_normalized = False
+                        
                         if len(vertices) == 4:
                             xs = [v.get('x', 0) for v in vertices]
                             ys = [v.get('y', 0) for v in vertices]
+                            
+                            # Convert pixel coords to normalized (0-1)
+                            if not is_normalized:
+                                xs = [x / page_width for x in xs]
+                                ys = [y / page_height for y in ys]
+                            
                             boxes.append({
                                 'text': word_text,
                                 'box': [min(xs), min(ys), max(xs), max(ys)],
